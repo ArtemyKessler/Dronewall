@@ -121,7 +121,11 @@ namespace t3k
 
     juce::File Client::modelCacheDirectory()
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Dronewall").getChildFile ("TONE3000");
+        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                  #if JUCE_MAC
+                   .getChildFile ("Application Support") // JUCE stops at ~/Library
+                  #endif
+                   .getChildFile ("Dronewall").getChildFile ("TONE3000");
     }
 
     Tokens Client::currentTokens() const

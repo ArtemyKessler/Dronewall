@@ -1,5 +1,11 @@
 #include "Engine.h"
 #include "NAM/get_dsp.h"
+#include "NAM/container.h"
+#include "NAM/convnet.h"
+#include "NAM/linear.h"
+#include "NAM/lstm.h"
+#include "NAM/sequential.h"
+#include "NAM/wavenet/model.h"
 // Two iPlug2 names that the resampler expects from its host project.
 #define DEFAULT_BLOCK_SIZE 1024
 namespace iplug { constexpr double PI = 3.14159265358979323846; }
@@ -219,6 +225,23 @@ void Shifter::process (const float* in, float* out, int n, double ratio, float t
 }
 
 //==============================================================================
+/** NAM Core registers its formats from static objects. JUCE builds the plugin through a static library,
+    where the linker drops files nobody refers to, and the formats with them. Naming them here keeps them. */
+static void registerFormats()
+{
+    static const bool once = []
+    {
+        auto& r = nam::ConfigParserRegistry::instance();
+        const std::pair<const char*, nam::ConfigParserFunction> all[] {
+            { "WaveNet", nam::wavenet::create_config }, { "SlimmableContainer", nam::container::create_config },
+            { "LSTM", nam::lstm::create_config },       { "ConvNet", nam::convnet::create_config },
+            { "Linear", nam::linear::create_config },   { "Sequential", nam::sequential::create_config } };
+        for (auto& [name, make] : all) if (! r.has (name)) r.registerParser (name, make);
+        return true;
+    }();
+    juce::ignoreUnused (once);
+}
+
 class AmpModel
 {
 public:
@@ -229,6 +252,7 @@ public:
        #else
         const std::filesystem::path p (f.getFullPathName().toStdString());
        #endif
+        registerFormats();
         model = nam::get_dsp (p, nam::DspLoadOptions { false });
         if (model == nullptr) throw std::runtime_error ("not a NAM model");
         if (model->NumInputChannels() != 1 || model->NumOutputChannels() != 1) throw std::runtime_error ("only mono captures work");

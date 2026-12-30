@@ -1,6 +1,6 @@
 # Dronewall
 
-Плагин для дроуна и дума: VST3 для Windows, работает в FL Studio 21. Прототип, версия 0.3.1.
+Плагин для дроуна и дума. Windows: VST3, работает в FL Studio 21. macOS: VST3 и Audio Unit. Прототип, версия 0.3.2.
 
 - **Стена**: до четырёх стеков, у каждого свои захват NAM, кабинет (IR), громкость, панорама, расстройка и задержка. Пустой стек повторяет первый.
 - **Feedback**: слышит ноту и уводит её в выбранную гармонику. **Howl**: настоящая петля «динамик > вход».
@@ -21,6 +21,10 @@ cmake --build build --config Release
 
 До сих пор плагин собирался кросс-компилятором MinGW на Linux (`-DCMAKE_TOOLCHAIN_FILE=mingw.cmake`), сборка в Visual Studio ещё не проверена.
 
+## Сборка для macOS
+
+Собирает GitHub: вкладка **Actions**, workflow **macOS**, файл `Dronewall-macOS` внизу страницы запуска. На своём Mac нужны Xcode и CMake, команды те же, что для Windows. Установка описана в `docs/README-macOS.txt`.
+
 ## Устройство
 
 | Путь | Что там |
@@ -29,7 +33,7 @@ cmake --build build --config Release
 | `Source/Processor` | параметры, файлы, сохранение проекта |
 | `Source/Tones` | работа с TONE3000 |
 | `Source/Editor` | окно |
-| `Tests` | офлайн-тесты и имитация TONE3000 (`-DDW_TESTS=ON`) |
+| `Tests` | офлайн-тесты, мини-хост для готового VST3 и имитация TONE3000 (`-DDW_TESTS=ON`) |
 | `ThirdParty/T3K` | клиент TONE3000 на основе t3k-api, правки в `CHANGES.txt` |
 
 Ключ в `ThirdParty/T3K/T3KConfig.h` публичный (publishable), секретного ключа в коде нет.
