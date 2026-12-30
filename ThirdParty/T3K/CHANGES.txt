@@ -1,0 +1,6 @@
+From github.com/tone-3000/t3k-api (juce/Source/T3K), MIT. Changes for Dronewall:
+- PKCE verifier and state come from std::random_device instead of juce::Random
+- downloads are kept in the user's application data, not in the temp folder
+- a refresh first picks up tokens another process may have rotated
+- a code exchange finishing after the client is gone is ignored
+- the browser opener can be replaced (tests)
