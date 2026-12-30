@@ -216,7 +216,7 @@ namespace t3k
         return current.accessToken;
     }
 
-    Client::Response Client::authenticatedRequest (const juce::String& method, const juce::String& path, const juce::String& body)
+    Client::Response Client::authenticatedRequest (const juce::String& method, const juce::String& path, const juce::String& body, const juce::String& accept)
     {
         Response out;
         auto token = accessTokenForRequest (false);
@@ -232,7 +232,7 @@ namespace t3k
             req.url = juce::URL (origin + path);
             req.method = method;
             req.headers.set ("Authorization", "Bearer " + bearer);
-            req.headers.set ("Accept", "application/json");
+            req.headers.set ("Accept", accept);
             if (body.isNotEmpty())
             {
                 req.headers.set ("Content-Type", "application/json");
@@ -436,6 +436,60 @@ namespace t3k
                                      [] (const juce::var& v) { return Page<Model>::fromVar (v).data; }, std::move (done));
     }
 
+    juce::String Client::checkDownload (HttpResponse& r, bool isNam)
+    {
+        const auto starts = [&r] (std::initializer_list<int> magic)
+        {
+            size_t i = 0;
+            for (int m : magic) if (r.body.getSize() <= i || (juce::uint8) r.body[i++] != m) return false;
+            return true;
+        };
+        if (starts ({ 0x1f, 0x8b }))
+        {
+            juce::MemoryInputStream in (r.body, true);
+            juce::GZIPDecompressorInputStream gz (&in, false, juce::GZIPDecompressorInputStream::gzipFormat);
+            juce::MemoryBlock plain; gz.readIntoMemoryBlock (plain); r.body = plain;
+        }
+        else if (starts ({ 'P', 'K', 3, 4 }))
+        {
+            juce::MemoryInputStream in (r.body, true);
+            juce::ZipFile zip (in); juce::MemoryBlock plain;
+            for (int i = 0; i < zip.getNumEntries(); ++i)
+                if (zip.getEntry (i)->filename.endsWithIgnoreCase (isNam ? ".nam" : ".wav"))
+                {
+                    std::unique_ptr<juce::InputStream> s (zip.createStreamForEntry (i));
+                    if (s != nullptr) s->readIntoMemoryBlock (plain);
+                    break;
+                }
+            r.body = plain;
+        }
+        if (r.body.isEmpty()) return "Empty download";
+        if (! isNam) return starts ({ 'R', 'I', 'F', 'F' }) || starts ({ 'R', 'F', '6', '4' }) ? juce::String() : juce::String ("Not a .wav file");
+
+        const auto* d = static_cast<const char*> (r.body.getData()); size_t a = 0, b = r.body.getSize();
+        if (starts ({ 0xef, 0xbb, 0xbf })) a = 3;
+        while (a < b && juce::CharacterFunctions::isWhitespace (d[a])) ++a;
+        while (b > a && (juce::CharacterFunctions::isWhitespace (d[b - 1]) || d[b - 1] == 0)) --b;
+        if (a >= b || d[a] != '{') return "Not a .nam file";
+        if (d[b - 1] != '}') return "Download cut short at " + juce::String ((juce::int64) r.body.getSize() / 1024) + " KB";
+        return {};
+    }
+
+    /** Enough to find out what went wrong, and nothing private: no token, no query string. */
+    static void logDownload (const juce::String& path, const HttpResponse& r, const juce::String& problem)
+    {
+        const auto dir = Client::modelCacheDirectory().getParentDirectory(); dir.createDirectory();
+        juce::String head;
+        for (size_t i = 0; i < juce::jmin ((size_t) 80, r.body.getSize()); ++i) { const char c = r.body[i]; head << (c >= 32 && c < 127 ? juce::String::charToString ((juce::juce_wchar) c) : "."); }
+        juce::String line;
+        line << juce::Time::getCurrentTime().toISO8601 (true) << "  " << problem << "\r\n  " << path.upToFirstOccurrenceOf ("?", false, false)
+             << "\r\n  HTTP " << r.status << ", " << (juce::int64) r.body.getSize() << " bytes, type " << r.headers["content-type"] << ", encoding " << r.headers["content-encoding"]
+             << ", length " << r.headers["content-length"] << "\r\n  starts: " << head << "\r\n";
+        const auto log = dir.getChildFile ("log.txt");
+        if (log.getSize() > 200000) log.deleteFile();
+        log.appendText (line);
+    }
+
     void Client::downloadModelFile (const Model& model, Callback<juce::File> done)
     {
         auto target = modelCacheDirectory().getChildFile (juce::String (model.id) + "-" + sanitizeFilename (model.name) + model.extension());
@@ -450,12 +504,26 @@ namespace t3k
 
         pool.addJob ([this, path, target, done]
         {
-            auto response = authenticatedRequest ("GET", path);
+            Client::Response response;
+            juce::String problem;
+            for (int attempt = 0; attempt < 3; ++attempt)
+            {
+                // On a retry also ask for no compression on the way.
+                response = authenticatedRequest ("GET", path, {}, attempt == 0 ? "*/*" : "*/*\r\nAccept-Encoding: identity");
+                problem.clear();
+                if (response.failed() || ! response.http.ok()) break;
+                problem = checkDownload (response.http, target.hasFileExtension ("nam"));
+                if (problem.isEmpty()) break;
+                logDownload (path, response.http, problem);
+                juce::Thread::sleep (400);
+            }
             Result<juce::File> result;
             if (response.failed())
                 result = Result<juce::File>::failure (response.error);
             else if (! response.http.ok())
                 result = Result<juce::File>::failure ({ response.http.status, "Model download" });
+            else if (problem.isNotEmpty())
+                result = Result<juce::File>::failure ({ 0, problem });
             else if (target.getParentDirectory().createDirectory() && target.replaceWithData (response.http.body.getData(), response.http.body.getSize()))
                 result = Result<juce::File>::success (target);
             else

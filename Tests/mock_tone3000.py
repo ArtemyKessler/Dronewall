@@ -13,8 +13,11 @@ def wav():
     w.writeframes(b"".join(struct.pack("<h", int(20000 * (0.98 ** i) * (1 if i % 7 < 4 else -1))) for i in range(2000))); w.close(); return b.getvalue()
 def tone(i, title, gear, fmt): return dict(id=i, title=title, gear=gear, format=fmt, license="t3k", url=f"https://www.tone3000.com/tones/{i}", images=[O + "/img.png"], user=dict(id=1, username="mock", display_name="Mock Maker"), models_count=2)
 def model(i, t, name, ext): return dict(id=i, tone_id=t, name=name, model_url=f"{O}/api/v1/models/{i}/download/file{ext}", size="standard", architecture_version="2")
+tries = {}
 T = {100: tone(100, "Mock tall amp with a rather long title", "amp", "nam"), 200: tone(200, "Mock 4x12", "cab", "ir"), 300: tone(300, "Mock full rig", "amp-cab", "nam"), 600: tone(600, "Corrupt", "amp", "nam")}
 M = {100: [model(1001, 100, "gain 4.5", ".nam"), model(1002, 100, "gain 9", ".nam")], 200: [model(2001, 200, "SM57", ".wav")], 300: [model(3001, 300, "rig", ".nam")], 600: [model(6001, 600, "bad", ".nam")]}
+for t, name in ((700, "gzip"), (720, "drops once"), (730, "html"), (740, "zip")):
+    T[t] = tone(t, name, "amp", "nam"); M[t] = [model(t * 10 + 1, t, name, ".nam")]
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def out(self, s, b, t="application/json", h={}):
@@ -51,5 +54,15 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/api/v1/tones/"):
             i = int(s[4]); return self.out(500, dict(error="boom")) if i == 500 else self.out(200, T[i]) if i in T else self.out(404, dict(error="not_found"))
         if p == "/api/v1/models": d = M[int(q["tone_id"])]; return self.out(200, dict(data=d, page=1, page_size=100, total=len(d), total_pages=1))
-        i = int(s[4]); self.out(200, wav() if i == 2001 else b"{ not a model" if i == 6001 else open(models + "/A2.nam", "rb").read(), "application/octet-stream")
+        i = int(s[4]); nam = open(models + "/A2.nam", "rb").read()
+        if i in (7001, 7201, 7301, 7401):
+            import gzip; tries[i] = tries.get(i, 0) + 1
+            if i == 7001: return self.out(200, gzip.compress(nam), "application/json", {"Content-Encoding": "gzip"})
+            if i == 7201 and tries[i] == 1:  # connection drops once
+                self.send_response(200); self.end_headers(); self.wfile.write(nam[:300000]); return
+            if i == 7301: return self.out(200, b"<html>login</html>", "text/html")
+            if i == 7401:
+                import zipfile; z = io.BytesIO(); f = zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED); f.writestr("a/x.nam", nam); f.close(); return self.out(200, z.getvalue(), "application/zip")
+            return self.out(200, nam, "application/octet-stream")
+        self.out(200, wav() if i == 2001 else b"{ not a model" if i == 6001 else open(models + "/A2.nam", "rb").read(), "application/octet-stream")
 ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

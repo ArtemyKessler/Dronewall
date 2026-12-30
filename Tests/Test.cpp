@@ -74,7 +74,9 @@ static int tonesTest (File out)
         p.tones.load (0, 200); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.tones.message (0).contains ("not a NAM") && p.slot (0).tone.toneId == 300, "IR refused in the amp slot, sound kept");
         p.tones.load (0, 400); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.slot (0).tone.toneId == 100, "deleted tone goes through the replacement page");
         p.tones.load (0, 500); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.tones.message (0).isNotEmpty(), "server error reported: " << p.tones.message (0));
-        p.tones.load (0, 600); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.slot (0).error.isNotEmpty(), "corrupt file reported: " << p.slot (0).error); shot (*ed, out.getChildFile ("t_error.png"));
+        p.tones.load (0, 600); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.tones.message (0) + p.slot (0).error != "", "corrupt file reported: " << p.tones.message (0) << p.slot (0).error);
+        for (int id : { 700, 720, 740 }) { p.clear (0); p.tones.load (0, id); waitFor ([&] { return ! p.tones.anyBusy(); }, 15000); CHECK (p.slot (0).tone.toneId == id && p.slot (0).error.isEmpty(), "delivery " << id << ": " << p.slot (0).tone.title << " " << p.tones.message (0) << p.slot (0).error); }
+        p.tones.load (0, 730); waitFor ([&] { return ! p.tones.anyBusy(); }, 15000); CHECK (p.tones.message (0).contains ("Not a .nam"), "web page instead of a file: " << p.tones.message (0)); shot (*ed, out.getChildFile ("t_error.png"));
         extra = "&mock=badstate"; p.tones.browse (0); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.tones.message (0).contains ("state_mismatch"), "forged redirect rejected");
         extra = "&mock=cancel"; p.tones.browse (0); waitFor ([&] { return ! p.tones.anyBusy(); }); CHECK (p.tones.message (0).isEmpty(), "cancel in the browser is quiet"); extra = {};
         open = false; p.tones.browse (0); waitFor ([] { return false; }, 200); p.tones.cancel(); CHECK (! p.tones.anyBusy(), "cancel in the plugin"); p.tones.browse (1); p.tones.cancel(); p.tones.browse (0); open = true;

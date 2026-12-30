@@ -4,3 +4,4 @@ From github.com/tone-3000/t3k-api (juce/Source/T3K), MIT. Changes for Dronewall:
 - a refresh first picks up tokens another process may have rotated
 - a code exchange finishing after the client is gone is ignored
 - the browser opener can be replaced (tests)
+- downloads are read to the end, unpacked if compressed, checked and retried; failures go to log.txt

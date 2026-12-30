@@ -113,7 +113,15 @@ void DronewallProcessor::load (int i, const File& f, const ToneInfo& tone)
     else if (isAmp (i))
     {
         try { engine.loadAmp (stack, f); }
-        catch (const std::exception& e) { err = String (e.what()).contains ("parse") ? String ("The file is damaged") : String ("Cannot load: ") + e.what(); }
+        catch (const std::exception& e)
+        {
+            const String why (CharPointer_UTF8 (e.what()));
+            err = why.contains ("Could not parse .nam") ? String ("The file is damaged")
+                                                        : "Cannot load: " + (why.contains ("]: ") ? why.fromLastOccurrenceOf ("]: ", false, false) : why);
+            const auto log = t3k::Client::modelCacheDirectory().getParentDirectory().getChildFile ("log.txt");
+            log.getParentDirectory().createDirectory();
+            log.appendText (Time::getCurrentTime().toISO8601 (true) + "  load, " + String (f.getSize()) + " bytes: " + why + "\r\n");
+        }
     }
     else err = engine.loadCab (stack, f);
     if (err.isNotEmpty()) { if (isAmp (i)) engine.clearAmp (stack); else engine.clearCab (stack); }

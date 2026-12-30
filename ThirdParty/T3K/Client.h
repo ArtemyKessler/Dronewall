@@ -107,7 +107,7 @@ namespace t3k
             Error error;
             bool failed() const { return error.status != 0 || error.message.isNotEmpty(); }
         };
-        Response authenticatedRequest (const juce::String& method, const juce::String& path, const juce::String& body = {});
+        Response authenticatedRequest (const juce::String& method, const juce::String& path, const juce::String& body = {}, const juce::String& accept = "application/json");
 
         /// Current access token, refreshing if needed. Empty when not authenticated.
         juce::String accessTokenForRequest (bool forceRefresh);
@@ -131,6 +131,8 @@ namespace t3k
         std::mutex refreshMutex;    // single-flight refresh across worker threads
         juce::ThreadPool pool { 4 };
         AsyncScope scope;
+        /// Unpacks gzip or zip, checks that a model is complete; returns a problem or an empty string.
+        static juce::String checkDownload (HttpResponse&, bool isNam);
     };
 
     /// The shared client every demo uses.

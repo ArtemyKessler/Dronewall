@@ -47,7 +47,18 @@ namespace t3k
 
         if (auto stream = url.createInputStream (options))
         {
-            stream->readIntoMemoryBlock (response.body);
+            // Read until the stream ends, with an overall time limit.
+            juce::MemoryOutputStream all (response.body, false);
+            juce::HeapBlock<char> chunk (16384);
+            const auto started = juce::Time::getMillisecondCounter();
+            for (;;)
+            {
+                const int got = stream->read (chunk, 16384);
+                if (got <= 0) break;
+                all.write (chunk, (size_t) got);
+                if (juce::Time::getMillisecondCounter() - started > 180000) break;
+            }
+            all.flush();
             response.status = status;
             for (auto& key : responseHeaders.getAllKeys())
                 response.headers.set (key.toLowerCase(), responseHeaders[key]);
