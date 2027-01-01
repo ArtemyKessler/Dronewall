@@ -25,6 +25,9 @@ void PitchTracker::prepare (double sr)
     pos = fill = phase = 0; pitch = 0;
     std::fill (std::begin (lp), std::end (lp), 0.0f);
     std::fill (std::begin (hist), std::end (hist), 0.0f);
+    fast = slow = 0; other = 0;
+    fastFall = (float) std::exp (-1.0 / (0.06 * sr)); slowRise = 1.0f - (float) std::exp (-1.0 / (0.1 * sr));
+    attackSpan = (int) (0.6 * sr); sinceAttack = attackSpan;
 }
 
 void PitchTracker::process (const float* x, int n)
@@ -32,6 +35,10 @@ void PitchTracker::process (const float* x, int n)
     for (int i = 0; i < n; ++i)
     {
         float v = x[i];
+        fast = juce::jmax (std::abs (v), fast * fastFall);
+        if (fast > 0.003f && fast > 1.8f * slow) sinceAttack = 0;
+        else if (sinceAttack < attackSpan) ++sinceAttack;
+        slow += slowRise * (fast - slow);
         for (auto& s : lp) { s += lpCoef * (v - s); v = s; }
         if (++phase < factor) continue;
         phase = 0;
@@ -48,7 +55,7 @@ void PitchTracker::analyse()
     const int len = W - maxLag;
     float e0 = 0, eL = 0;
     for (int i = 0; i < len; ++i) e0 += lin[(size_t) i] * lin[(size_t) i];
-    if (e0 / (float) len < 1.0e-7f) { hist[0] = hist[1] = hist[2] = 0; return; }
+    if (e0 / (float) len < 1.0e-7f) { hist[0] = hist[1] = 0; other = 0; return; }
     eL = e0;
     for (int lag = 0; lag <= maxLag; ++lag)
     {
@@ -72,12 +79,46 @@ void PitchTracker::analyse()
         {
             const float den = a - 2 * b + c;
             const float off = std::abs (den) > 1.0e-9f ? 0.5f * (a - c) / den : 0.0f;
-            hist[2] = hist[1]; hist[1] = hist[0]; hist[0] = (float) decRate / ((float) i + off);
-            // Two agreeing readings in a row, so a pick attack cannot throw the note.
-            if (hist[1] > 0 && std::abs (hist[0] / hist[1] - 1.0f) < 0.03f) pitch = hist[0];
+            float hz = (float) decRate / ((float) i + off);
+            // Two strings a fifth apart repeat together an octave below the root, where nothing sounds.
+            const float own = strength (hz), second = strength (2.0 * hz), third = strength (3.0 * hz);
+            if (own < 0.04f * juce::jmax (second, third)) hz *= 2.0f;
+            consider (hz);
             return;
         }
     }
+}
+
+float PitchTracker::strength (double hz) const
+{
+    float re = 0, im = 0;
+    const float w = (float) (juce::MathConstants<double>::twoPi * hz / decRate), h = juce::MathConstants<float>::twoPi / (float) W;
+    for (int i = 0; i < W; ++i)
+    {
+        const float v = lin[(size_t) i] * (0.5f - 0.5f * std::cos (h * (float) i));
+        re += v * std::cos (w * (float) i); im += v * std::sin (w * (float) i);
+    }
+    return std::sqrt (re * re + im * im);
+}
+
+/** Decides whether a reading may move the note. A ringing chord loses its strings one by one and a muted one
+    leaves scraps, and both read as other notes; only a new attack, a bend or a slide is really a change. */
+void PitchTracker::consider (float hz)
+{
+    hist[1] = hist[0]; hist[0] = hz;
+    const auto close = [] (float a, float b, float tolerance) { return b > 0 && std::abs (a / b - 1.0f) < tolerance; };
+    if (! close (hist[0], hist[1], 0.03f)) { other = 0; return; }
+
+    float all = 0, end = 0;
+    for (int i = 0; i < W; ++i) { const float e = lin[(size_t) i] * lin[(size_t) i]; all += e; if (i >= W * 3 / 4) end += e; }
+    if (end * 4.0f < 0.25f * all) { other = 0; return; }     // the sound is being cut off
+
+    if (pitch <= 0 || sinceAttack < attackSpan || close (hz, pitch, 0.1f)) { pitch = hz; other = 0; return; }
+
+    // A quiet legato change has no attack: believe it once it has lasted, unless it is just a partial of the same note.
+    const float ratio = hz > pitch ? hz / pitch : pitch / hz;
+    for (float r : { 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f }) if (close (ratio, r, 0.03f)) { other = 0; return; }
+    if (++other >= 10) { pitch = hz; other = 0; }            // about 0.4 s
 }
 
 //==============================================================================

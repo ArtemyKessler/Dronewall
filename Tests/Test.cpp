@@ -104,6 +104,26 @@ int main (int argc, char** argv)
     { dw::PitchTracker t; t.prepare (sr); auto x = pluck (sr, { f }, 1.5); t.process (x.data(), (int) x.size()); CHECK (std::abs (t.hz() / f - 1) < 0.015, sr << " Hz, " << f << " -> " << t.hz()); }
 
     const double sr = 44100;
+    {
+        std::cout << "note stays put\n";
+        auto follow = [&] (const std::vector<float>& x, double from) { dw::PitchTracker t; t.prepare (sr); float lo = 1e9f, hi = 0; for (size_t i = 0; i + 64 <= x.size(); i += 64) { t.process (x.data() + i, 64); if ((double) i / sr > from) { lo = jmin (lo, t.hz()); hi = jmax (hi, t.hz()); } } return std::pair (lo, hi); };
+        for (float root : { 55.0f, 65.4f, 73.4f, 82.4f })
+        {
+            // Strings of a power chord stop one after another, the top one last, then silence.
+            auto x = pluck (sr, { root }, 6), y = pluck (sr, { root * 1.4983f }, 6), z = pluck (sr, { root * 2 }, 6); std::vector<float> c (x.size());
+            auto cut = [&] (size_t i, double at) { return (float) jlimit (0.0, 1.0, (at - (double) i / sr) / 0.05); };
+            for (size_t i = 0; i < c.size(); ++i) c[i] = 0.5f * (x[i] * cut (i, 3.0) + y[i] * cut (i, 3.3) + z[i] * cut (i, 3.8));
+            const auto r = follow (c, 1.0); CHECK (std::abs (r.first / root - 1) < 0.02 && std::abs (r.second / root - 1) < 0.02, "power chord on " << root << ", muted: " << r.first << ".." << r.second);
+        }
+        std::vector<float> bend ((size_t) (sr * 4)), legato (bend.size()); double p1 = 0, p2 = 0;
+        for (size_t i = 0; i < bend.size(); ++i)
+        {
+            const double t = (double) i / sr, f1 = 110 * std::exp2 (jlimit (0.0, 1.0, (t - 1.5)) * 2 / 12), f2 = t < 2 ? 110 : 130.8, g = 0.2 * std::exp (-t * 0.3);
+            p1 += 2 * M_PI * f1 / sr; p2 += 2 * M_PI * f2 / sr;
+            bend[i] = (float) (g * (std::sin (p1) + 0.5 * std::sin (2 * p1))); legato[i] = (float) (g * (std::sin (p2) + 0.5 * std::sin (2 * p2)));
+        }
+        const auto b = follow (bend, 3.5), l = follow (legato, 3.5); CHECK (std::abs (b.first / 123.47 - 1) < 0.01, "follows a bend: " << b.first); CHECK (std::abs (l.first / 130.8 - 1) < 0.01, "follows quiet legato: " << l.first);
+    }
     auto in = pluck (sr, { 55.0f, 82.5f }, 12), single = pluck (sr, { 55.0f }, 12);
     {
         std::cout << "feedback\n"; DronewallProcessor p; p.prepareToPlay (sr, 512);

@@ -43,13 +43,17 @@ public:
     float hz() const { return pitch; }       // last confident pitch, 0 if none yet
 private:
     void analyse();
+    void consider (float hz);
+    float strength (double hz) const;        // how much of one frequency is in the analysed stretch
     static constexpr int W = 1024, Hop = 256;
     double decRate = 6000;
     int factor = 8, phase = 0, fill = 0;
     float lp[4] {}, lpCoef = 0.2f;
     std::vector<float> ring, lin, nsdf;
     int pos = 0;
-    float hist[3] {}, pitch = 0;
+    float hist[2] {}, pitch = 0;
+    float fast = 0, slow = 0, fastFall = 0, slowRise = 0;
+    int sinceAttack = 0, attackSpan = 0, other = 0;   // samples, samples, readings
 };
 
 /** Infinite hold: averages the spectrum of the last moment and resynthesises it with random phases. */

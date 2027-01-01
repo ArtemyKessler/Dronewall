@@ -1,4 +1,4 @@
-DRONEWALL 0.3.2 (прототип) для macOS 11 и новее, Apple Silicon и Intel
+DRONEWALL 0.3.3 (прототип) для macOS 11 и новее, Apple Silicon и Intel
 
 Dronewall.vst3       для FL Studio, Ableton Live, Reaper, Cubase и других
 Dronewall.component  Audio Unit для Logic Pro и GarageBand
