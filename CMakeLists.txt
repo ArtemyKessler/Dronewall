@@ -63,6 +63,12 @@ if(DW_TESTS)
   target_sources(dwhost PRIVATE Tests/Host.cpp)
   target_compile_definitions(dwhost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(dwhost PRIVATE juce::juce_audio_utils)
+
+  # Renders audio files through the finished VST3: dwrender Dronewall.vst3 jobs.json
+  juce_add_console_app(dwrender)
+  target_sources(dwrender PRIVATE Tools/Render.cpp)
+  target_compile_definitions(dwrender PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(dwrender PRIVATE juce::juce_audio_utils)
 endif()
 
 if(APPLE)

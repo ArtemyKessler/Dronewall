@@ -6,3 +6,9 @@ out/
 CMakeUserPresets.json
 CMakeSettings.json
 __pycache__/
+
+# Captures and IRs belong to their authors: never commit them
+*.nam
+*.wav
+*.mp3
+Dronewall.zip

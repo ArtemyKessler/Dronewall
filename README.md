@@ -34,6 +34,7 @@ cmake --build build --config Release
 | `Source/Tones` | работа с TONE3000 |
 | `Source/Editor` | окно |
 | `Tests` | офлайн-тесты, мини-хост для готового VST3 и имитация TONE3000 (`-DDW_TESTS=ON`) |
+| `Tools` | скрипты сборки и проверки Windows-версии на Linux, рендер примеров |
 | `ThirdParty/T3K` | клиент TONE3000 на основе t3k-api, правки в `CHANGES.txt` |
 
 Ключ в `ThirdParty/T3K/T3KConfig.h` публичный (publishable), секретного ключа в коде нет.
